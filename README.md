@@ -73,10 +73,11 @@ cargo install nippo
 nippo skill install
 ```
 
-これで Claude Code 用の `~/.claude/skills/nippo` と Codex 用の
-`~/.agents/skills/nippo` がセットアップされる。片方だけ入れる場合は
-`--target claude` または `--target codex` を指定する。既存のインストールを
-置き換える場合は `--force` を付ける。
+これで Claude Code 用の `~/.claude/skills/nippo`、Codex 用の
+`~/.agents/skills/nippo`、Snowflake CoCo 用の
+`~/.snowflake/cortex/skills/nippo` がセットアップされる。特定のターゲットだけ
+入れる場合は `--target claude`、`--target codex`、または `--target coco` を
+指定する。既存のインストールを置き換える場合は `--force` を付ける。
 
 通常はバイナリに埋め込まれたスキルとテンプレートを書き出す。nippo の
 リポジトリ内（またはその子ディレクトリ）で実行した場合はリポジトリを自動検出し、
@@ -172,7 +173,8 @@ CLAUDE.md / AGENTS.md 追記候補として `reports/ledger-export.md` に出力
 /nippo daily                  # /nippo と同じ（日報）
 /nippo daily codex            # Codex 履歴だけで日報
 /nippo daily claude           # Claude Code 履歴だけで日報
-/nippo daily all              # Claude Code + Codex を混ぜて日報
+/nippo daily coco             # Snowflake CoCo 履歴だけで日報
+/nippo daily all              # Claude Code + Codex + CoCo を混ぜて日報
 /nippo 3                      # 過去3日分
 /nippo insight 30              # 過去30日分
 /nippo insight 30 nippo        # nippo プロジェクトのみ
@@ -251,7 +253,8 @@ nippo collect --period today                     # 今日の JSON 出力
 nippo collect --days 1                           # 今日の JSON 出力（ローカル日付基準）
 nippo collect --days 7 --format summary          # テキストサマリー
 nippo collect --source codex --period today      # Codex 履歴のみ
-nippo collect --source all --days 7              # Claude Code + Codex
+nippo collect --source coco --period today       # Snowflake CoCo 履歴のみ
+nippo collect --source all --days 7              # Claude Code + Codex + CoCo
 nippo collect --period last-week                 # 先週
 nippo collect --from 2026-03-01 --to 2026-03-15  # 日付範囲
 nippo collect --project ccswarm                  # プロジェクトフィルタ
@@ -383,13 +386,14 @@ nippo/
 │   ├── output.rs             # JSON / summary 出力
 │   └── sources/
 │       ├── claude_code.rs    # Claude Code JSONL パーサ
-│       └── codex.rs          # Codex 履歴パーサ
+│       ├── codex.rs          # Codex 履歴パーサ
+│       └── coco.rs           # Snowflake CoCo パーサ
 ├── .agents/skills/nippo/
 │   └── SKILL.md              # Codex 用 skill
 ├── .claude/skills/nippo/
 │   ├── SKILL.md              # スキル定義
 │   └── docs -> ../../../docs # テンプレートへのシンボリックリンク
-├── AGENTS.md                 # Codex 用 repo ガイド
+├── AGENTS.md                 # Codex / CoCo 用 repo ガイド
 ├── docs/
 │   ├── templates/            # 各モードのテンプレート
 │   ├── reflection-theory.md  # リフレクション理論

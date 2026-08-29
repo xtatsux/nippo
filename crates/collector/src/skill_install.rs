@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 const CLAUDE_SKILL: &str = include_str!("../assets/skill-claude.md");
 const CODEX_SKILL: &str = include_str!("../assets/skill-codex.md");
+const COCO_SKILL: &str = include_str!("../assets/skill-coco.md");
 
 const SHARED_ASSETS: &[EmbeddedAsset] = &[
     EmbeddedAsset {
@@ -54,6 +55,7 @@ const SHARED_ASSETS: &[EmbeddedAsset] = &[
 pub(crate) enum SkillTarget {
     Claude,
     Codex,
+    Coco,
     All,
 }
 
@@ -61,6 +63,7 @@ pub(crate) enum SkillTarget {
 enum SkillKind {
     Claude,
     Codex,
+    Coco,
 }
 
 #[derive(Clone, Copy)]
@@ -101,7 +104,8 @@ impl SkillTarget {
         match self {
             Self::Claude => &[SkillKind::Claude],
             Self::Codex => &[SkillKind::Codex],
-            Self::All => &[SkillKind::Claude, SkillKind::Codex],
+            Self::Coco => &[SkillKind::Coco],
+            Self::All => &[SkillKind::Claude, SkillKind::Codex, SkillKind::Coco],
         }
     }
 }
@@ -111,6 +115,7 @@ impl SkillKind {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Coco => "Snowflake CoCo",
         }
     }
 
@@ -118,6 +123,7 @@ impl SkillKind {
         match self {
             Self::Claude => ".claude/skills/nippo",
             Self::Codex => ".agents/skills/nippo",
+            Self::Coco => ".snowflake/cortex/skills/nippo",
         }
     }
 
@@ -125,6 +131,7 @@ impl SkillKind {
         match self {
             Self::Claude => CLAUDE_SKILL,
             Self::Codex => CODEX_SKILL,
+            Self::Coco => COCO_SKILL,
         }
     }
 
@@ -132,6 +139,7 @@ impl SkillKind {
         match self {
             Self::Claude => "Claude Code では `/nippo`",
             Self::Codex => "Codex では `$nippo`",
+            Self::Coco => "Snowflake CoCo では `$nippo`",
         }
     }
 }
@@ -348,7 +356,7 @@ mod tests {
             collector_dir.join("Cargo.toml"),
             "[package]\nversion = \"0.1.4\"\nname = \"nippo\"\n",
         )?;
-        for kind in [SkillKind::Claude, SkillKind::Codex] {
+        for kind in [SkillKind::Claude, SkillKind::Codex, SkillKind::Coco] {
             let source = repo.join(kind.relative_install_path());
             fs::create_dir_all(&source)?;
             fs::write(source.join("SKILL.md"), kind.skill_contents())?;
@@ -360,6 +368,7 @@ mod tests {
     fn embedded_assets_are_not_empty() {
         assert!(!CLAUDE_SKILL.trim().is_empty());
         assert!(!CODEX_SKILL.trim().is_empty());
+        assert!(!COCO_SKILL.trim().is_empty());
         for asset in SHARED_ASSETS {
             assert!(
                 !asset.contents.trim().is_empty(),
@@ -376,7 +385,7 @@ mod tests {
 
         install(home.path(), cwd.path(), SkillTarget::All, false)?;
 
-        for kind in [SkillKind::Claude, SkillKind::Codex] {
+        for kind in [SkillKind::Claude, SkillKind::Codex, SkillKind::Coco] {
             let destination = home.path().join(kind.relative_install_path());
             assert_eq!(
                 fs::read_to_string(destination.join("SKILL.md"))?,

@@ -1,7 +1,7 @@
 # nippo
 
-Claude Code / Codex の作業履歴から日報・リフレクションを生成するリポジトリ。
-Rust バイナリがデータ収集を担当し、Claude Code と Codex の skill がレポート生成を担当する。
+Claude Code / Codex / Snowflake CoCo の作業履歴から日報・リフレクションを生成するリポジトリ。
+Rust バイナリがデータ収集を担当し、Claude Code・Codex・CoCo の skill がレポート生成を担当する。
 
 ## Read First
 
@@ -28,6 +28,8 @@ cargo test -p nippo
 - `crates/collector/src/session.rs`: source 共通のセッション表現
 - `crates/collector/src/sources/claude_code.rs`: Claude Code パーサ
 - `crates/collector/src/sources/codex.rs`: Codex 履歴パーサ
+- `crates/collector/src/sources/coco.rs`: Snowflake CoCo パーサ
+- `crates/collector/assets/skill-coco.md`: CoCo 用 skill 定義
 - `.claude/skills/nippo/SKILL.md`: Claude Code 用 skill
 - `.agents/skills/nippo/SKILL.md`: Codex 用 skill
 
@@ -37,3 +39,5 @@ cargo test -p nippo
 - `reports/` はコマンドを実行した cwd に出力する
 - 新しいモードや source を追加したら `README.md`、`docs/data-sources.md`、関連 skill を更新する
 - `Codex` の `logs_2.sqlite` は診断ログ。日報の主データソースにしない
+- CoCo セッションデータは `~/.snowflake/cortex/conversations/` に格納される。`subagent_type` が null 以外のセッションはサブエージェントのため除外する
+- CoCo の history.jsonl にはトークン情報が含まれない。`input_tokens` / `output_tokens` は常に 0

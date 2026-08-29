@@ -26,6 +26,10 @@ use crate::sources::codex::{
     collect_sessions as collect_codex_sessions,
     discover_history_files as discover_codex_history_files,
 };
+use crate::sources::coco::{
+    collect_sessions as collect_coco_sessions,
+    discover_session_files as discover_coco_session_files,
+};
 
 #[derive(Clone, ValueEnum)]
 enum OutputFormat {
@@ -43,7 +47,9 @@ enum DataSource {
     Claude,
     /// Read Codex history and thread metadata
     Codex,
-    /// Merge Claude Code and Codex history
+    /// Read Snowflake CoCo (Cortex Code) session logs
+    Coco,
+    /// Merge Claude Code, Codex, and CoCo history
     All,
 }
 
@@ -156,6 +162,10 @@ enum Commands {
         /// Custom Codex data directory (default: ~/.codex)
         #[arg(long)]
         codex_dir: Option<PathBuf>,
+
+        /// Custom CoCo data directory (default: ~/.snowflake/cortex)
+        #[arg(long)]
+        cortex_dir: Option<PathBuf>,
     },
 
     /// Fold structured `## Unclear points` from past reports into a
@@ -217,10 +227,13 @@ fn run() -> Result<()> {
             source,
             claude_dir,
             codex_dir,
+            cortex_dir,
         } => {
             let home_dir = dirs_home();
             let claude_dir = claude_dir.unwrap_or_else(|| home_dir.join(".claude"));
             let codex_dir = codex_dir.unwrap_or_else(|| home_dir.join(".codex"));
+            let cortex_dir =
+                cortex_dir.unwrap_or_else(|| home_dir.join(".snowflake").join("cortex"));
 
             // Priority: --period > --from/--to > --days
             let filter = if let Some(ref period) = period {
@@ -231,9 +244,9 @@ fn run() -> Result<()> {
                 DateFilter::from_days(days)
             };
 
-            let selected_sources = resolve_sources(&source, &claude_dir, &codex_dir);
+            let selected_sources = resolve_sources(&source, &claude_dir, &codex_dir, &cortex_dir);
             let (mut sessions, total_files) =
-                collect_from_sources(&selected_sources, &claude_dir, &codex_dir, &filter)?;
+                collect_from_sources(&selected_sources, &claude_dir, &codex_dir, &cortex_dir, &filter)?;
 
             if !include_self {
                 retain_non_current_sessions(&mut sessions, &current_host_session_ids());
@@ -400,11 +413,13 @@ fn resolve_sources(
     source: &DataSource,
     claude_dir: &std::path::Path,
     codex_dir: &std::path::Path,
+    cortex_dir: &std::path::Path,
 ) -> Vec<DataSource> {
     match source {
-        DataSource::Auto => vec![detect_auto_source(claude_dir, codex_dir)],
+        DataSource::Auto => vec![detect_auto_source(claude_dir, codex_dir, cortex_dir)],
         DataSource::Claude => vec![DataSource::Claude],
         DataSource::Codex => vec![DataSource::Codex],
+        DataSource::Coco => vec![DataSource::Coco],
         DataSource::All => {
             let mut sources = Vec::new();
             if claude_available(claude_dir) {
@@ -413,15 +428,26 @@ fn resolve_sources(
             if codex_available(codex_dir) {
                 sources.push(DataSource::Codex);
             }
+            if coco_available(cortex_dir) {
+                sources.push(DataSource::Coco);
+            }
             if sources.is_empty() {
-                sources.push(detect_auto_source(claude_dir, codex_dir));
+                sources.push(detect_auto_source(claude_dir, codex_dir, cortex_dir));
             }
             sources
         }
     }
 }
 
-fn detect_auto_source(claude_dir: &std::path::Path, codex_dir: &std::path::Path) -> DataSource {
+fn detect_auto_source(
+    claude_dir: &std::path::Path,
+    codex_dir: &std::path::Path,
+    cortex_dir: &std::path::Path,
+) -> DataSource {
+    // CoCo 環境で実行中なら CoCo を優先
+    if coco_available(cortex_dir) {
+        return DataSource::Coco;
+    }
     if std::env::var_os("CODEX_THREAD_ID").is_some() && codex_available(codex_dir) {
         return DataSource::Codex;
     }
@@ -438,6 +464,7 @@ fn collect_from_sources(
     sources: &[DataSource],
     claude_dir: &std::path::Path,
     codex_dir: &std::path::Path,
+    cortex_dir: &std::path::Path,
     filter: &DateFilter,
 ) -> Result<(Vec<RawSession>, usize)> {
     let mut sessions = Vec::new();
@@ -452,6 +479,10 @@ fn collect_from_sources(
             DataSource::Codex => {
                 total_files += discover_codex_history_files(codex_dir)?.len();
                 sessions.extend(collect_codex_sessions(codex_dir, filter)?);
+            }
+            DataSource::Coco => {
+                total_files += discover_coco_session_files(cortex_dir)?.len();
+                sessions.extend(collect_coco_sessions(cortex_dir, filter)?);
             }
             DataSource::Auto | DataSource::All => unreachable!("source must be resolved first"),
         }
@@ -469,7 +500,11 @@ fn retain_non_current_sessions(sessions: &mut Vec<RawSession>, current_ids: &[St
 }
 
 fn current_host_session_ids() -> Vec<String> {
-    ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
+    // CORTEX_TASK_CONTEXT_ID: 親セッション（CoCo CLI から実行した場合）
+    // CORTEX_SESSION_ID: 実行中のエージェントセッション
+    // CLAUDE_CODE_SESSION_ID: Claude Code から実行した場合
+    // CODEX_THREAD_ID: Codex から実行した場合
+    ["CORTEX_TASK_CONTEXT_ID", "CORTEX_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"]
         .into_iter()
         .filter_map(|name| std::env::var(name).ok())
         .filter(|session_id| !session_id.is_empty())
@@ -482,6 +517,10 @@ fn claude_available(claude_dir: &std::path::Path) -> bool {
 
 fn codex_available(codex_dir: &std::path::Path) -> bool {
     codex_dir.join("history.jsonl").exists()
+}
+
+fn coco_available(cortex_dir: &std::path::Path) -> bool {
+    cortex_dir.join("conversations").exists()
 }
 
 fn period_label(period: &Period) -> String {
@@ -502,6 +541,7 @@ fn source_name(source: &DataSource) -> &'static str {
         DataSource::Auto => "auto",
         DataSource::Claude => "claude",
         DataSource::Codex => "codex",
+        DataSource::Coco => "coco",
         DataSource::All => "all",
     }
 }
